@@ -3,7 +3,7 @@ import { anchorFor, anchorKey, basename, hiddenLinesBefore, linesText, noteAncho
 import { escapeHtml, highlightFile, languageFor, type HighlightedFile } from '../lib/highlight';
 import { hunkRanges, isHunkReviewed, parseRanges } from '../lib/ranges';
 import { notesFor, useSession, type JumpOrigin, type NoteDraft } from '../lib/session';
-import { isSpecialKey, type DiffHunk, type DiffLine, type DiffSide, type FileDiff, type LaterChange, type MovedBlock, type NoteFollowUp, type ReviewNote } from '../lib/types';
+import { isSpecialKey, type DiffHunk, type DiffLine, type DiffLineType, type DiffSide, type FileDiff, type LaterChange, type MovedBlock, type NoteFollowUp, type ReviewNote } from '../lib/types';
 import { markRanges, wordDiff, type Range } from '../lib/worddiff';
 import { KindBadge, NoteCard, NoteThread } from './Notes';
 import { LaterChangePeek } from './Peek';
@@ -129,8 +129,9 @@ export function DiffView({ viewId, commitKey, path, diff, isFull, onExpand, plai
     for (const h of diff.hunks) {
       for (const l of h.lines) {
         if (l.type === 'Delete' && moved.out.has(l.oldLine!)) get(l).moved = moved.out.get(l.oldLine!);
-        if (l.type === 'Add') {
-          if (moved.inn.has(l.newLine!)) get(l).moved = moved.inn.get(l.newLine!);
+        if (l.type === 'Add' && moved.inn.has(l.newLine!)) get(l).moved = moved.inn.get(l.newLine!);
+        // Added lines and context lines alike: either can be rewritten by a later commit.
+        if (l.type !== 'Delete') {
           const lc = later.get(l.newLine!);
           if (lc) get(l).later = lc;
         }
@@ -148,10 +149,11 @@ export function DiffView({ viewId, commitKey, path, diff, isFull, onExpand, plai
     return deco;
   }, [diff, moved, later, plain]);
 
-  const laterAdded = useMemo(() => {
-    const set = new Set<number>();
-    for (const h of diff.hunks) for (const l of h.lines) if (l.type === 'Add' && later.has(l.newLine!)) set.add(l.newLine!);
-    return set;
+  // New-side lines that show a later-change marker (to group consecutive ones under one button).
+  const laterShown = useMemo(() => {
+    const map = new Map<number, DiffLineType>();
+    for (const h of diff.hunks) for (const l of h.lines) if (l.type !== 'Delete' && later.has(l.newLine!)) map.set(l.newLine!, l.type);
+    return map;
   }, [diff, later]);
 
   // Index notes by the line they render under; anything we can't place goes in the header.
@@ -276,7 +278,7 @@ export function DiffView({ viewId, commitKey, path, diff, isFull, onExpand, plai
     setPeek((p) => (p?.line === line.newLine ? null : { line: line.newLine!, change: c }));
   };
   const peekRow = (line: DiffLine | null | undefined, key: string): ReactNode =>
-    peek && line?.type === 'Add' && line.newLine === peek.line ? (
+    peek && line && line.type !== 'Delete' && line.newLine === peek.line ? (
       <tr key={key} className="peek-row">
         <td colSpan={cols}>
           <LaterChangePeek change={peek.change} fromCommit={commitKey} path={path} line={peek.line} viewId={viewId} onClose={() => setPeek(null)} />
@@ -308,20 +310,23 @@ export function DiffView({ viewId, commitKey, path, diff, isFull, onExpand, plai
   const showLaterGutter = !plain && isCommit && activeCommits.findIndex((c) => c.sha === commitKey) < activeCommits.length - 1;
   const laterCell = (line: DiffLine | null | undefined, key?: string): ReactNode => {
     if (!showLaterGutter) return null;
-    const lc = line?.type === 'Add' ? decorations.get(line)?.later : undefined;
+    const lc = line && line.type !== 'Delete' ? decorations.get(line)?.later : undefined;
     if (!line || !lc) return <td key={key} className="later-cell" />;
+    // Lines this commit didn't touch (context) get a quieter marker than the ones it added.
+    const context = line.type === 'Context';
     // One button per run of consecutive lines rewritten by the same later commit; the rest get a stripe.
     const prev = later.get(line.newLine! - 1);
-    const continues = !!prev && prev.commitSha === lc.commitSha && laterAdded.has(line.newLine! - 1);
+    const continues = !!prev && prev.commitSha === lc.commitSha && laterShown.get(line.newLine! - 1) === line.type;
     const n = commitNumber.get(lc.commitSha);
     const subject = review.commits.find((c) => c.sha === lc.commitSha)?.subject ?? '';
+    const what = context ? 'Unchanged here, but changed' : 'Changed again';
     return (
-      <td key={key} className={`later-cell has ${continues ? 'run' : 'start'}`}>
+      <td key={key} className={`later-cell has ${context ? 'context' : ''} ${continues ? 'run' : 'start'}`}>
         {!continues && (
           <button
             className={`later-chip ${peek?.line === line.newLine ? 'active' : ''}`}
             onClick={(e) => onLaterClick(e, lc, line)}
-            title={`Changed again in commit ${n}: ${subject}\nClick to peek here · Ctrl+click to go to commit ${n}`}
+            title={`${what} in commit ${n}: ${subject}\nClick to peek here · Ctrl+click to go to commit ${n}`}
             aria-label={`Changes again in commit ${n}`}
           >
             ↻{n}
@@ -333,7 +338,7 @@ export function DiffView({ viewId, commitKey, path, diff, isFull, onExpand, plai
 
   const lineClass = (line: DiffLine) => {
     const d = decorations.get(line);
-    return `${d?.moved ? 'moved' : ''} ${d?.later && ui.showLater ? 'superseded' : ''}`;
+    return `${d?.moved ? 'moved' : ''} ${d?.later && line.type === 'Add' && ui.showLater ? 'superseded' : ''}`;
   };
 
   const cols = (split ? 4 : plain ? 2 : 3) + (showLaterGutter ? 1 : 0);

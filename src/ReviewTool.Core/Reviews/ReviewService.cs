@@ -30,7 +30,11 @@ public sealed record ReviewPatch(string? Name, string? Summary, ReviewStatus? St
 /// <param name="Line">Line number on the new side of the reviewed commit.</param>
 /// <param name="CommitSha">The later commit that changes it.</param>
 /// <param name="OldLine">The line's number on the old side of <paramref name="CommitSha"/>'s diff.</param>
-public sealed record LaterChange(int Line, string CommitSha, int OldLine);
+/// <param name="Added">
+/// Whether the reviewed commit itself added (or rewrote) the line. When false the line was already there
+/// before the commit — it may appear as context in the commit's diff, or not be in the diff at all.
+/// </param>
+public sealed record LaterChange(int Line, string CommitSha, int OldLine, bool Added);
 
 /// <summary>
 /// Where some lines of a commit's version of a file ended up in the review's final (head) version.
@@ -55,6 +59,7 @@ public sealed class ReviewService(IReviewStore store, GitRunner git)
 
     private readonly AnalysisCache<List<MovedBlock>> _movedCache = new();
     private readonly AnalysisCache<List<ReverseBlameLine>> _blameCache = new(2000);
+    private readonly AnalysisCache<Dictionary<string, HashSet<int>>> _addedLinesCache = new();
 
     public IReviewStore Store => store;
 
@@ -382,12 +387,29 @@ public sealed class ReviewService(IReviewStore store, GitRunner git)
         var byParent = new Dictionary<string, ReviewCommit>(StringComparer.Ordinal);
         foreach (var c in active.Skip(index + 1)) byParent.TryAdd(c.DiffBase, c);
         var result = new List<LaterChange>();
+        HashSet<int>? added = null;
         foreach (var line in blame)
         {
             if (line.LastSeenSha == review.HeadSha) continue;
-            if (byParent.TryGetValue(line.LastSeenSha, out var child)) result.Add(new LaterChange(line.Line, child.Sha, line.LastSeenLine));
+            if (!byParent.TryGetValue(line.LastSeenSha, out var child)) continue;
+            added ??= await GetAddedLinesAsync(repo, active[index], path);
+            result.Add(new LaterChange(line.Line, child.Sha, line.LastSeenLine, added.Contains(line.Line)));
         }
         return result;
+    }
+
+    /// <summary>New-side line numbers of <paramref name="path"/> that <paramref name="commit"/> adds or rewrites.</summary>
+    private async Task<HashSet<int>> GetAddedLinesAsync(GitRepository repo, ReviewCommit commit, string path)
+    {
+        var byFile = await _addedLinesCache.GetOrAdd($"{repo.Path}|{commit.DiffBase}|{commit.Sha}", async () =>
+        {
+            var map = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+            foreach (var file in await repo.GetZeroContextDiffAsync(commit.DiffBase, commit.Sha, false, CancellationToken.None))
+                map[file.Path] = file.Hunks.SelectMany(h => h.Lines).Where(l => l.Type == DiffLineType.Add && l.NewLine is not null)
+                    .Select(l => l.NewLine!.Value).ToHashSet();
+            return map;
+        });
+        return byFile.GetValueOrDefault(path) ?? [];
     }
 
     /// <summary>Open line notes whose code is changed by a later commit, so the note can be shown again there.</summary>

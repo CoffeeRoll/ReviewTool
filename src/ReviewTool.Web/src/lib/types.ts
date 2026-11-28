@@ -53,6 +53,8 @@ export interface LaterChange {
   line: number;
   commitSha: string;
   oldLine: number;
+  /** The reviewed commit added (or rewrote) this line; otherwise it was already there and is at most context. */
+  added: boolean;
 }
 
 export interface NoteFollowUp {

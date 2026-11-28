@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { basename, dirname, shortSha } from '../lib/diff';
 import { notesFor, useSession } from '../lib/session';
-import { RANGE, SINCE, isSpecialKey, type BlobContent, type ChangedFile, type ChangeKind, type FileDiff, type FileHistoryEntry, type PaneSpec } from '../lib/types';
+import { RANGE, SINCE, isSpecialKey, type BlobContent, type ChangedFile, type ChangeKind, type FileDiff, type FileHistoryEntry, type LaterChange, type PaneSpec } from '../lib/types';
 import { useReviewedDisplay } from '../lib/prefs';
 import { DiffView, fileAsDiff } from './DiffView';
+import { LaterBadges } from './LaterBadges';
 
 export function StatusBadge({ status }: { status: ChangeKind }) {
   const letter = { Modified: 'M', Added: 'A', Deleted: 'D', Renamed: 'R', Copied: 'C', TypeChanged: 'T', Unknown: '?' }[status];
@@ -71,13 +72,13 @@ export function FileCard({ commitKey, file }: { commitKey: string; file: Changed
   const [reviewedDisplay] = useReviewedDisplay();
   // Generated files start collapsed; reviewed ones too if the reviewer prefers that (View → Reviewed changes).
   const [collapsed, setCollapsed] = useState((reviewed && reviewedDisplay === 'collapse') || file.isGenerated);
-  const [laterCount, setLaterCount] = useState(0);
+  const [later, setLater] = useState<LaterChange[]>([]);
   const partial = !reviewed && (reviewedLines(commitKey, file.path)?.length ?? 0) > 0;
 
   useEffect(() => {
     if (isSpecialKey(commitKey) || file.status === 'Deleted' || file.isBinary) return;
     let cancelled = false;
-    getLaterChanges(commitKey, file.path).then((l) => !cancelled && setLaterCount(l.length));
+    getLaterChanges(commitKey, file.path).then((l) => !cancelled && setLater(l));
     return () => {
       cancelled = true;
     };
@@ -140,11 +141,7 @@ export function FileCard({ commitKey, file }: { commitKey: string; file: Changed
           </span>
         )}
         {partial && <span className="pill">partly reviewed</span>}
-        {laterCount > 0 && (
-          <span className="pill later-pill" title="Lines of this file (as of this commit) that a later commit in this review changes again — added lines are marked ↻ in the diff">
-            ↻ {laterCount} line{laterCount === 1 ? '' : 's'} change later
-          </span>
-        )}
+        {later.length > 0 && <LaterBadges commitKey={commitKey} path={file.path} changes={later} />}
         <span className="spacer" />
         <button
           className="btn small"

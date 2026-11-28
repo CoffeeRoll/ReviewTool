@@ -41,7 +41,10 @@ public class HistoryTests : IDisposable
         var (one, two, three) = (review.Commits[0].Sha, review.Commits[1].Sha, review.Commits[2].Sha);
 
         var later = await _svc.GetLaterChangesAsync(review.Id, one, "f.txt");
-        Assert.Equal([new LaterChange(4, two, 4), new LaterChange(5, three, 5)], later.OrderBy(l => l.Line));
+        Assert.Equal([new LaterChange(4, two, 4, true), new LaterChange(5, three, 5, true)], later.OrderBy(l => l.Line));
+
+        // "c3" was added by commit one, so for commit two it's an untouched line that commit three deletes.
+        Assert.Equal([new LaterChange(5, three, 5, false)], await _svc.GetLaterChangesAsync(review.Id, two, "f.txt"));
 
         Assert.Empty(await _svc.GetLaterChangesAsync(review.Id, three, "f.txt")); // last commit
         Assert.Empty(await _svc.GetLaterChangesAsync(review.Id, Review.RangeKey, "f.txt"));

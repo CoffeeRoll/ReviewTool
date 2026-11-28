@@ -44,6 +44,12 @@ specific lines. Your progress is saved, so you can stop and pick the review up a
     - **Click the marker to peek** without leaving your place. The *Commit n* tab shows just the change
       in that commit that touches the line (with a link to the whole hunk). The *Final version* tab shows what the code ends up as at the end
       of the review, or says it was removed.
+    - Unchanged (context) lines that a later commit rewrites get a quieter, dashed *↻ n* marker; you
+      can peek at those too.
+    - The file header says how many lines change later, split in two: **↻ n lines change later**
+      counts lines this commit added (click to jump to the first marker), and the dashed **↻ n other
+      lines change later** counts lines this commit doesn't touch, often outside its diff entirely.
+      Click it for a list of where they are and which commit changes them, with links to that commit.
     - Markers inside a peek can be clicked too, to follow a line through several rewrites.
     - Ctrl+click (or *Open commit n* in the peek) goes there instead.
   - **← Back:** following a link to another commit (markers, *moved* links, note follow-ups, the notes

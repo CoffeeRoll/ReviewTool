@@ -2247,3 +2247,79 @@ textarea:focus {
   align-self: flex-start;
   padding-left: 0;
 }
+
+/* File-header badges for lines that change later */
+button.pill {
+  border: 1px solid transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+button.later-pill:hover {
+  border-color: var(--later);
+}
+.later-pill.other {
+  background: transparent;
+  border: 1px dashed var(--later);
+}
+.later-pill.other.active {
+  background: var(--later-bg);
+}
+.later-other {
+  position: relative;
+}
+.later-pop {
+  left: 0;
+  right: auto;
+  width: 340px;
+  max-height: 360px;
+  overflow: auto;
+  gap: 6px;
+  cursor: default;
+}
+.later-pop p {
+  margin: 2px 4px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.later-pop-commit {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+  padding: 2px 4px;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.later-pop-range {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: 12px var(--mono);
+  cursor: pointer;
+}
+.later-pop-range:hover {
+  background: var(--later-bg);
+}
+.later-pop-go {
+  color: var(--later);
+  font-family: var(--sans);
+}
+/* Context lines (not changed by this commit) that a later commit changes: a quieter marker */
+.later-cell.has.context {
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 transparent;
+  background-image: linear-gradient(var(--later), var(--later));
+  background-size: 1px 100%;
+  background-repeat: no-repeat;
+  background-position: 1px 0;
+}
+.later-cell.context .later-chip {
+  border: 1px dashed var(--later);
+  font-weight: 600;
+}
